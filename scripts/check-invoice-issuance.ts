@@ -238,6 +238,37 @@ runTest("computeNoReceiptTotals: discount capped at items gross, shipping not di
     assertEqual(res2.total, 1050, "Total = 1000 - 100 + 150 = 1050")
 })
 
+runTest("computeNoReceiptTotals: ITBIS computed on discounted base with gross-share proration", () => {
+    // a) Quote #193 case: all items taxable
+    const resA = computeNoReceiptTotals(173966, { discount: 5279.88, itbisBase: 173966 })
+    assertEqual(resA.subtotal, 173966, "Quote #193 subtotal")
+    assertEqual(resA.discount, 5279.88, "Quote #193 discount")
+    assertEqual(resA.tax, 30363.5, "Quote #193 tax")
+    assertEqual(resA.total, 199049.62, "Quote #193 total")
+
+    // b) Mixed case: gross 1000 with itbisBase 600 (400 is service), discount 100
+    // taxableDiscount = 60, taxableNet = 540, tax = 97.2, total = 997.2
+    const resB = computeNoReceiptTotals(1000, { discount: 100, itbisBase: 600 })
+    assertEqual(resB.subtotal, 1000, "Mixed case subtotal")
+    assertEqual(resB.discount, 100, "Mixed case discount")
+    assertEqual(resB.tax, 97.2, "Mixed case tax")
+    assertEqual(resB.total, 997.2, "Mixed case total")
+
+    // c) No discount: gross 1000, itbisBase 1000 -> tax 180, total 1180
+    const resC = computeNoReceiptTotals(1000, { itbisBase: 1000 })
+    assertEqual(resC.subtotal, 1000, "No discount subtotal")
+    assertEqual(resC.tax, 180, "No discount tax")
+    assertEqual(resC.total, 1180, "No discount total")
+
+    // d) Parity: for case (a), no-receipt total equals computeEcfTotals for two taxable lines (131.61 x 600 and 1 x 95000) with discount 5279.88
+    const ecfTotals = computeEcfTotals([
+        { name: "Item 1", quantity: 600, unitPrice: 131.61, taxable: true, isService: false },
+        { name: "Item 2", quantity: 1, unitPrice: 95000, taxable: true, isService: false },
+    ], { discount: 5279.88 })
+    assertEqual(resA.tax, ecfTotals.itbisAmount, "Parity: tax matches computeEcfTotals")
+    assertEqual(resA.total, ecfTotals.totalAmount, "Parity: total matches computeEcfTotals")
+})
+
 // ---------------------------------------------------------------------------
 // 4. assertIssuerComplete validation tests
 // ---------------------------------------------------------------------------

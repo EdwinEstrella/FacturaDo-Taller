@@ -48,10 +48,17 @@ export interface ComputedNoReceiptTotals {
 }
 
 /**
- * Single shared formula for "Sin comprobante" (no fiscal receipt) totals:
- * items gross + shipping − discount capped at items gross, plus 18% ITBIS on `itbisBase`
- * when given (0 otherwise).
- * Shipping is never discounted. Discount cannot exceed items gross.
+ * Single shared formula for "Sin comprobante" (no fiscal receipt) and quote totals:
+ * items gross + shipping − discount capped at items gross, plus 18% ITBIS on the
+ * discounted taxable base (`itbisBase` net of its prorated share of the discount)
+ * when `itbisBase` is given (0 otherwise).
+ *
+ * The discount is prorated proportionally across taxable and exempt portions by gross share:
+ *   taxableDiscount = gross > 0 ? round2(cappedDiscount * clampedItbisBase / gross) : 0
+ *   taxableNet = max(0, round2(clampedItbisBase - taxableDiscount))
+ *   tax = round2(taxableNet * 0.18)
+ *
+ * Shipping is never discounted nor taxed. Discount cannot exceed items gross.
  */
 const NO_RECEIPT_ITBIS_RATE = 0.18
 
@@ -63,7 +70,15 @@ export function computeNoReceiptTotals(
     const shipping = round2(Math.max(0, Number(options?.shipping || 0)))
     const rawDiscount = round2(Math.max(0, Number(options?.discount || 0)))
     const cappedDiscount = Math.min(rawDiscount, gross)
-    const tax = options?.itbisBase == null ? 0 : round2(Math.max(0, Number(options.itbisBase)) * NO_RECEIPT_ITBIS_RATE)
+
+    let tax = 0
+    if (options?.itbisBase != null) {
+        const clampedItbisBase = Math.max(0, Math.min(gross, Number(options.itbisBase)))
+        const taxableDiscount = gross > 0 ? round2((cappedDiscount * clampedItbisBase) / gross) : 0
+        const taxableNet = Math.max(0, round2(clampedItbisBase - taxableDiscount))
+        tax = round2(taxableNet * NO_RECEIPT_ITBIS_RATE)
+    }
+
     const total = round2(gross + shipping - cappedDiscount + tax)
 
     return {
