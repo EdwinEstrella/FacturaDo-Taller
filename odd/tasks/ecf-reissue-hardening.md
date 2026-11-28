@@ -32,7 +32,7 @@ OFF (source: project ODD electronic-invoicing doc). Runners: `npx tsx scripts/ch
 - [x] T2 Worker poll key per trackId, checked insert, network cause logged (`detail`). Route: inline. Commit 7bc9048.
 - [x] T3 Migration `20261128000000_ecf-reissue.sql` applied to production. Route: inline. Commit 6a53c59.
 - [x] T4 Reissue server action + preview UI + print stamp guard (invoice preview and POS). Route: inline. Commit 1f85811.
-- [ ] T5 Release 1.1.12 (desktop + receptor). Route: inline.
+- [x] T5 Release 1.1.12 (desktop + receptor). Route: inline. Commit 90ed7ed, tag v1.1.12, CI run 46161878873 success, receptor redeployed (1.1.12, worker started); stale container 0acaabba from the manual restart stopped.
 
 ## Acceptance criteria
 - `+1 (809) 555-1234` renders `<TelefonoEmisor>809-555-1234</TelefonoEmisor>`; an unparseable phone omits `TablaTelefonoEmisor`.
@@ -47,4 +47,4 @@ OFF (source: project ODD electronic-invoicing doc). Runners: `npx tsx scripts/ch
 - Production: migration applied through the CLI entry script (Windows cmd line limit); `reissue_rejected_ecf_document` granted to `project_admin` only.
   Guard check on accepted document c0f06ad7 (E310000000003): reissue -> `ECF_NOT_REJECTED`, reenqueue -> `ECF_NOT_ELIGIBLE`, E31 `nextNumber` unchanged (4).
 - Not covered by automated checks: the worker changes (no worker test harness) and the preview UI (not exercised in the running app).
-- Next: T5 release 1.1.12.
+- Done. Follow-up: exercise "Reenviar con nuevo e-NCF" the next time DGII rejects a document; watch `job_failed` logs for `detail` to find the cause of the intermittent network failures.
