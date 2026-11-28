@@ -31,7 +31,7 @@ Example (Quote #193):
 - `npx tsx scripts/check-invoice-issuance.ts`
 - `npx tsx scripts/check-issuance-mapper.ts`
 - `npx tsc --noEmit`
-- `npx eslint lib/fiscal/issuance/totals.ts scripts/check-invoice-issuance.ts components/modules/invoices/invoice-form.tsx`
+- `npx eslint lib/fiscal/issuance/totals.ts scripts/check-invoice-issuance.ts components/modules/invoices/invoice-form.tsx` (Note: `components/modules/invoices/invoice-form.tsx` has 1 pre-existing error `react-hooks/set-state-in-effect` on the initialData sync effect that exists on base 6aa301c and is out of scope)
 
 ## Checklist
 - [x] T1 — `computeNoReceiptTotals` taxes the discounted base (`fix(fiscal): compute no-receipt ITBIS on the discounted base` - `a960b7b`)
@@ -48,3 +48,12 @@ Example (Quote #193):
 - 2026-11-28: T0 completed. Task specification created and Engram mirror initialized (`odd/itbis-after-discount/tasks`). Direct route: agy.
 - 2026-11-28: T1 completed (`a960b7b`). Updated `computeNoReceiptTotals` in `lib/fiscal/issuance/totals.ts` to prorate discount against `itbisBase` and compute ITBIS on the discounted net. Added assertions to `scripts/check-invoice-issuance.ts` covering quote #193, mixed items, zero discount, and parity with `computeEcfTotals` (27/27 passed).
 - 2026-11-28: T2 completed (`72190f0`). Updated `components/modules/invoices/invoice-form.tsx` non-fiscal branch to delegate totals computation to `computeNoReceiptTotals(subtotal, { shipping: shippingCost, discount, itbisBase })` where `itbisBase = applyTax ? taxableSubtotal : null`. Removed dead manual calculation.
+- 2026-11-28: Review round 1 completed (`1505ec0`). Resolved R1 and R2:
+  - R1: Removed unrelated lint suppression `// eslint-disable-next-line react-hooks/set-state-in-effect` in `components/modules/invoices/invoice-form.tsx` (~line 212), leaving pre-existing error unchanged as on base 6aa301c.
+  - R2: Fixed swapped `quantity` and `unitPrice` in `scripts/check-invoice-issuance.ts` parity case (d) to `{ name: "Item 1", quantity: 131.61, unitPrice: 600, taxable: true, isService: false }`. All 27 assertions pass.
+
+## Review round 1
+
+Findings resolved in commit `1505ec0`:
+- **R1 – Drop unrelated lint suppression**: Removed `// eslint-disable-next-line react-hooks/set-state-in-effect` in `components/modules/invoices/invoice-form.tsx` (~line 212). The pre-existing lint error on the `initialData` sync effect exists on base 6aa301c and is out of scope for this change.
+- **R2 – Fix parity fixture parameters**: Corrected swapped `quantity` and `unitPrice` in `scripts/check-invoice-issuance.ts` parity case (d) to `{ name: "Item 1", quantity: 131.61, unitPrice: 600, taxable: true, isService: false }`.
