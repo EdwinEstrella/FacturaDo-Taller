@@ -8,8 +8,11 @@ import {
     DialogTitle,
     DialogTrigger,
 } from "@/components/ui/dialog"
-import { Printer, FileDown } from "lucide-react"
-import { useRef, useState } from "react"
+import { Printer, FileDown, RotateCcw } from "lucide-react"
+import { useRef, useState, useTransition } from "react"
+import { useRouter } from "next/navigation"
+import { toast } from "sonner"
+import { reissueRejectedInvoiceEcf } from "@/actions/ecf-reissue-actions"
 import { InvoiceTemplate } from "./invoice-template"
 import { InvoiceOdooTemplate } from "./invoice-odoo-template"
 import { ExportPdfModal } from "@/components/modules/pdf/export-pdf-modal"
@@ -32,7 +35,23 @@ export function InvoicePreviewDialog({ invoice, settings }: { invoice: any, sett
     const [pdfModalOpen, setPdfModalOpen] = useState(false)
 
     const [open, setOpen] = useState(false)
-    const { ecf, waiting } = useEcfPrintData(invoice?.id, invoice?.ncf, open)
+    const { ecf, waiting, reload } = useEcfPrintData(invoice?.id, invoice?.ncf, open)
+    const rejected = ecf?.state === "rejected"
+    const router = useRouter()
+    const [reissuing, startReissue] = useTransition()
+
+    const reissue = () => {
+        startReissue(async () => {
+            const result = await reissueRejectedInvoiceEcf(invoice.id)
+            if (!result.success) {
+                toast.error(result.error)
+                return
+            }
+            toast.success(`Comprobante reenviado a la DGII con el e-NCF ${result.encf}.`)
+            router.refresh()
+            reload()
+        })
+    }
 
     const { print } = useInvoicePrint({ contentRef, format: template })
 
@@ -80,11 +99,17 @@ export function InvoicePreviewDialog({ invoice, settings }: { invoice: any, sett
                         Guardar como PDF
                     </Button>
                     {ecf?.state === "rejected" && (
-                        <p className="mr-auto self-center text-xs font-medium text-rose-600">
-                            La DGII rechazó este comprobante: {ecf.message}
-                        </p>
+                        <>
+                            <p className="mr-auto self-center text-xs font-medium text-rose-600">
+                                La DGII rechazó este comprobante: {ecf.message}
+                            </p>
+                            <Button variant="outline" onClick={reissue} disabled={reissuing}>
+                                <RotateCcw className="mr-2 h-4 w-4" />
+                                {reissuing ? "Reenviando..." : "Reenviar con nuevo e-NCF"}
+                            </Button>
+                        </>
                     )}
-                    <Button onClick={print} disabled={waiting}>
+                    <Button onClick={print} disabled={waiting || rejected}>
                         <Printer className="mr-2 h-4 w-4" />
                         {waiting ? "Esperando firma del comprobante..." : "Imprimir"}
                     </Button>

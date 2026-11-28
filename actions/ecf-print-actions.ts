@@ -43,10 +43,15 @@ export async function getInvoiceEcfPrint(invoiceId: string): Promise<EcfPrintDat
         .order("createdAt", { ascending: false })
         .limit(1)
     const metadata = events?.[0]?.metadata as { signedXml?: string; environment?: string } | undefined
-    if (!metadata?.signedXml) return { state: "pending", encf: doc.encf }
+    // Only a document already at DGII has a printable stamp, and only from the XML of its current e-NCF:
+    // a re-queued or reissued document still carries the signature of an earlier, rejected submission.
+    if (!metadata?.signedXml || (doc.status !== "submitted" && doc.status !== "accepted")) {
+        return { state: "pending", encf: doc.encf }
+    }
 
     // Server side: the browser DOMParser is not available, so pass the xmldom one.
     const model = parseSignedEcf(metadata.signedXml, new DOMParser() as unknown as Parameters<typeof parseSignedEcf>[1])
+    if (model.encf !== doc.encf) return { state: "pending", encf: doc.encf }
     const securityCode = resolveSecurityCode(model, doc.dgiiSecurityCode)
     const environment = metadata.environment === "production" ? "production" : metadata.environment === "certification" ? "certification" : "test"
     const qrUrl = buildPrintedQrUrl(model, { environment: dgiiEnvironmentSegment(environment), securityCode })

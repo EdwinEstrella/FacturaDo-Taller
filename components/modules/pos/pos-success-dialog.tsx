@@ -130,7 +130,7 @@ export function PosSuccessDialog({
                 )}
                 {ecf?.state === "rejected" && (
                     <div className="p-2.5 rounded-md bg-rose-50 border border-rose-200 text-rose-800 text-xs text-center font-medium">
-                        La DGII rechazó el comprobante: {ecf.message}
+                        La DGII rechazó el comprobante: {ecf.message}. Reenvíelo desde Facturas.
                     </div>
                 )}
 
@@ -162,7 +162,7 @@ export function PosSuccessDialog({
                         type="button"
                         variant="outline"
                         onClick={print}
-                        disabled={!invoice || waiting}
+                        disabled={!invoice || waiting || ecf?.state === "rejected"}
                         className="h-11 font-semibold flex items-center justify-center gap-2 border-slate-300 disabled:opacity-50"
                     >
                         <Printer className="size-4" />

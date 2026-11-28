@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useCallback, useEffect, useState } from "react"
 import { getInvoiceEcfPrint } from "@/actions/ecf-print-actions"
 import { isElectronicNcf, type EcfPrintData } from "@/lib/fiscal/printed/ecf-print-data"
 
@@ -15,6 +15,12 @@ const MAX_POLLS = 40
 export function useEcfPrintData(invoiceId: string | null | undefined, ncf: string | null | undefined, active = true) {
     const enabled = active && Boolean(invoiceId && isElectronicNcf(ncf))
     const [data, setData] = useState<EcfPrintData | null>(null)
+    // Bumped by reload() so a reissued document is loaded and polled again from scratch.
+    const [generation, setGeneration] = useState(0)
+    const reload = useCallback(() => {
+        setData(null)
+        setGeneration((value) => value + 1)
+    }, [])
 
     useEffect(() => {
         if (!enabled || !invoiceId) return
@@ -40,8 +46,8 @@ export function useEcfPrintData(invoiceId: string | null | undefined, ncf: strin
             cancelled = true
             if (timer) clearTimeout(timer)
         }
-    }, [enabled, invoiceId])
+    }, [enabled, invoiceId, generation])
 
-    if (!enabled) return { ecf: null, waiting: false }
-    return { ecf: data, waiting: !data || data.state === "pending" }
+    if (!enabled) return { ecf: null, waiting: false, reload }
+    return { ecf: data, waiting: !data || data.state === "pending", reload }
 }
