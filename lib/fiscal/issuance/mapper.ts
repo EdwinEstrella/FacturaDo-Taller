@@ -256,7 +256,11 @@ function renderDetallesItems(lines: ComputedEcfLine[]): string {
         }
         itemParts.push(`<PrecioUnitarioItem>${formatUnitPrice(line.unitPrice)}</PrecioUnitarioItem>`)
         if (line.discount > 0) {
-            itemParts.push(`<DescuentoMonto>${line.discount.toFixed(2)}</DescuentoMonto>`)
+            const discountStr = line.discount.toFixed(2)
+            itemParts.push(`<DescuentoMonto>${discountStr}</DescuentoMonto>`)
+            itemParts.push(
+                `<TablaSubDescuento><SubDescuento><TipoSubDescuento>$</TipoSubDescuento><MontoSubDescuento>${discountStr}</MontoSubDescuento></SubDescuento></TablaSubDescuento>`
+            )
         }
         itemParts.push(`<MontoItem>${line.lineAmount.toFixed(2)}</MontoItem>`)
         return `<Item>${itemParts.join("")}</Item>`

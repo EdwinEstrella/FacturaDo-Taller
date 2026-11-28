@@ -54,7 +54,14 @@ const CANONICAL_ORDERS: Record<string, string[]> = {
         "UnidadMedida",
         "PrecioUnitarioItem",
         "DescuentoMonto",
+        "TablaSubDescuento",
         "MontoItem",
+    ],
+    TablaSubDescuento: ["SubDescuento"],
+    SubDescuento: [
+        "TipoSubDescuento",
+        "SubDescuentoPorcentaje",
+        "MontoSubDescuento",
     ],
     InformacionReferencia: [
         "NCFModificado",
@@ -705,6 +712,93 @@ runCheck("Case (k): assertStoredTotalsMatch rejects mismatched stored totals in 
         }
     }
     if (!threwMismatch) throw new Error("Expected TOTALS_MISMATCH when credit note stored total differs")
+})
+
+// Case (l): emit TablaSubDescuento for discounted lines and omit for non-discounted lines (DGII rejection 2020)
+runCheck("Case (l): emit TablaSubDescuento for discounted lines and omit for non-discounted lines", () => {
+    // Real case from production rejection: E310000000002
+    // Two taxable lines:
+    // Line 1: 131.61 x 600 = 78,966.00
+    // Line 2: 1 x 95,000 = 95,000.00
+    // Gross sum = 173,966.00
+    // Global discount = 4474.00
+    // Line 1 discount: round2(4474 * 78966 / 173966) = 2030.82
+    // Line 2 discount: 4474 - 2030.82 = 2443.18
+    const invoiceDiscounted: InvoiceSnapshot = {
+        ecfType: "E31",
+        encf: "E310000000002",
+        sequenceExpiresOn: "2028-12-31",
+        issuedAt: new Date("2026-11-28T10:00:00Z"),
+        buyer: {
+            rnc: "131880681",
+            name: "Transportes del Caribe SRL",
+        },
+        lines: [
+            { name: "Pieza A", quantity: 131.61, unitPrice: 600, taxable: true, isService: false },
+            { name: "Pieza B", quantity: 1, unitPrice: 95000, taxable: true, isService: false },
+        ],
+        discount: 4474,
+        payment: { method: "CASH" },
+    }
+
+    const now = new Date("2026-11-28T10:00:00Z")
+    const { xml } = buildInvoiceEcfXml(testIssuer, invoiceDiscounted, now)
+    const doc = parseAndValidateXml(xml)
+
+    // Assert canonical order in Item, TablaSubDescuento, SubDescuento
+    assertElementOrder(doc, "Item", CANONICAL_ORDERS.Item)
+    assertElementOrder(doc, "TablaSubDescuento", CANONICAL_ORDERS.TablaSubDescuento)
+    assertElementOrder(doc, "SubDescuento", CANONICAL_ORDERS.SubDescuento)
+
+    // Assert exact order and structure on discounted lines:
+    // <DescuentoMonto>X</DescuentoMonto><TablaSubDescuento><SubDescuento><TipoSubDescuento>$</TipoSubDescuento><MontoSubDescuento>X</MontoSubDescuento></SubDescuento></TablaSubDescuento><MontoItem>
+    const expectedLine1Fragment =
+        "<DescuentoMonto>2030.82</DescuentoMonto><TablaSubDescuento><SubDescuento><TipoSubDescuento>$</TipoSubDescuento><MontoSubDescuento>2030.82</MontoSubDescuento></SubDescuento></TablaSubDescuento><MontoItem>76935.18</MontoItem>"
+    const expectedLine2Fragment =
+        "<DescuentoMonto>2443.18</DescuentoMonto><TablaSubDescuento><SubDescuento><TipoSubDescuento>$</TipoSubDescuento><MontoSubDescuento>2443.18</MontoSubDescuento></SubDescuento></TablaSubDescuento><MontoItem>92556.82</MontoItem>"
+
+    if (!xml.includes(expectedLine1Fragment)) {
+        throw new Error(`Expected line 1 to contain exact discount block: ${expectedLine1Fragment}`)
+    }
+    if (!xml.includes(expectedLine2Fragment)) {
+        throw new Error(`Expected line 2 to contain exact discount block: ${expectedLine2Fragment}`)
+    }
+
+    // Assert DOM structure: SubDescuentoPorcentaje must not be emitted for $ discounts
+    if (doc.getElementsByTagName("SubDescuentoPorcentaje").length > 0) {
+        throw new Error("SubDescuentoPorcentaje must not be emitted for $ discounts")
+    }
+
+    // Assert lines without discount contain neither DescuentoMonto nor TablaSubDescuento
+    const invoiceWithoutDiscount: InvoiceSnapshot = {
+        ecfType: "E31",
+        encf: "E310000000003",
+        sequenceExpiresOn: "2028-12-31",
+        issuedAt: new Date("2026-11-28T10:00:00Z"),
+        buyer: {
+            rnc: "131880681",
+            name: "Transportes del Caribe SRL",
+        },
+        lines: [
+            { name: "Pieza Sin Descuento", quantity: 2, unitPrice: 500, taxable: true, isService: false },
+        ],
+        payment: { method: "CASH" },
+    }
+    const { xml: xmlNoDiscount } = buildInvoiceEcfXml(testIssuer, invoiceWithoutDiscount, now)
+    const docNoDiscount = parseAndValidateXml(xmlNoDiscount)
+
+    if (xmlNoDiscount.includes("DescuentoMonto")) {
+        throw new Error("Line without discount must not contain <DescuentoMonto>")
+    }
+    if (xmlNoDiscount.includes("TablaSubDescuento")) {
+        throw new Error("Line without discount must not contain <TablaSubDescuento>")
+    }
+    if (docNoDiscount.getElementsByTagName("DescuentoMonto").length !== 0) {
+        throw new Error("DOM of line without discount must not contain DescuentoMonto element")
+    }
+    if (docNoDiscount.getElementsByTagName("TablaSubDescuento").length !== 0) {
+        throw new Error("DOM of line without discount must not contain TablaSubDescuento element")
+    }
 })
 
 console.log(`\nSummary: ${passedCount} passed, ${failedCount} failed`)
