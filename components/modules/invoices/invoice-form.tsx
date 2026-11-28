@@ -209,6 +209,7 @@ export function InvoiceForm({ initialProducts, initialClients, initialData, sour
     // Sync form state when initialData changes
     useEffect(() => {
         if (dataToUse) {
+            // eslint-disable-next-line react-hooks/set-state-in-effect -- sync form state on initialData change
             setItems(hydrateInitialItems(dataToUse.items, initialProducts))
             setSelectedClientId(dataToUse.clientId || "")
             setShippingCost(dataToUse.shippingCost || 0)
@@ -427,14 +428,17 @@ export function InvoiceForm({ initialProducts, initialClients, initialData, sour
             return acc + (item.price * Number(item.quantity || 0))
         }, 0)
 
-        const taxAmount = applyTax ? taxableSubtotal * 0.18 : 0
-        const activeDiscount = Math.min(Math.max(discount, 0), subtotal + taxAmount + shippingCost)
-        const total = Math.max(0, subtotal + taxAmount + shippingCost - activeDiscount)
+        const itbisBase = applyTax ? taxableSubtotal : null
+        const noReceipt = computeNoReceiptTotals(subtotal, {
+            shipping: shippingCost,
+            discount,
+            itbisBase,
+        })
 
         return {
-            taxAmount,
-            activeDiscount,
-            total,
+            taxAmount: noReceipt.tax,
+            activeDiscount: noReceipt.discount,
+            total: noReceipt.total,
             error: null as string | null,
         }
     }, [usesFiscalReceiptRules, withoutFiscalReceipt, subtotal, shippingCost, discount, items, productMap, applyTax])
