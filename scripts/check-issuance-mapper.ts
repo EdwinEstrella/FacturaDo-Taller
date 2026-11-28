@@ -3,7 +3,7 @@
 
 import { DOMParser } from "@xmldom/xmldom"
 import { IssuanceError } from "../lib/fiscal/issuance/errors"
-import { buildCreditNoteEcfXml, buildInvoiceEcfXml, computeEcfTotals } from "../lib/fiscal/issuance/mapper"
+import { buildCreditNoteEcfXml, buildInvoiceEcfXml, computeEcfTotals, formatDgiiPhone } from "../lib/fiscal/issuance/mapper"
 import type { CreditNoteSnapshot, InvoiceSnapshot, IssuerSnapshot } from "../lib/fiscal/issuance/types"
 
 const CANONICAL_ORDERS: Record<string, string[]> = {
@@ -798,6 +798,44 @@ runCheck("Case (l): emit TablaSubDescuento for discounted lines and omit for non
     }
     if (docNoDiscount.getElementsByTagName("TablaSubDescuento").length !== 0) {
         throw new Error("DOM of line without discount must not contain TablaSubDescuento element")
+    }
+})
+
+// Case (m): TelefonoEmisor is always XXX-XXX-XXXX (DGII warning 1273 on E310000000003)
+runCheck("Case (m): issuer phone normalized to XXX-XXX-XXXX or omitted", () => {
+    const cases: Array<[string | undefined, string | null]> = [
+        ["+1 (809) 555-1234", "809-555-1234"],
+        ["8095551234", "809-555-1234"],
+        ["809-555-1234", "809-555-1234"],
+        ["18295551234", "829-555-1234"],
+        ["555-1234", null],
+        ["", null],
+        [undefined, null],
+    ]
+    for (const [raw, expected] of cases) {
+        const actual = formatDgiiPhone(raw)
+        if (actual !== expected) throw new Error(`formatDgiiPhone(${JSON.stringify(raw)}) = ${actual}, expected ${expected}`)
+    }
+
+    const invoice: InvoiceSnapshot = {
+        ecfType: "E31",
+        encf: "E310000000003",
+        sequenceExpiresOn: "2027-12-31",
+        issuedAt: new Date("2026-11-28T10:00:00Z"),
+        buyer: { rnc: "131880681", name: "Transportes del Caribe SRL" },
+        lines: [{ name: "Pieza", quantity: 1, unitPrice: 100, taxable: true, isService: false }],
+        payment: { method: "CASH" },
+    }
+    const now = new Date("2026-11-28T10:00:00Z")
+
+    const { xml } = buildInvoiceEcfXml({ ...testIssuer, phone: "+1 (809) 555-1234" }, invoice, now)
+    if (getElementText(parseAndValidateXml(xml), "TelefonoEmisor") !== "809-555-1234") {
+        throw new Error("Display-formatted phone must render as 809-555-1234")
+    }
+
+    const { xml: xmlBadPhone } = buildInvoiceEcfXml({ ...testIssuer, phone: "555-1234" }, invoice, now)
+    if (xmlBadPhone.includes("TablaTelefonoEmisor")) {
+        throw new Error("An unparseable phone must omit TablaTelefonoEmisor")
     }
 })
 

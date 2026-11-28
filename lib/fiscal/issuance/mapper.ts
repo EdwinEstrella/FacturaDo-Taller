@@ -151,6 +151,18 @@ function validateIssuer(issuer: IssuerSnapshot): {
     }
 }
 
+/**
+ * DGII only accepts `TelefonoEmisor` as `XXX-XXX-XXXX` (error 1273 otherwise). Settings usually hold
+ * a display format such as `+1 (809) 555-1234`, so keep the 10 national digits (dropping the
+ * country code 1) and omit the optional field when the value cannot be read as a phone number.
+ */
+export function formatDgiiPhone(raw: string | null | undefined): string | null {
+    const digits = (raw ?? "").replace(/\D/g, "")
+    const national = digits.length === 11 && digits.startsWith("1") ? digits.slice(1) : digits
+    if (national.length !== 10) return null
+    return `${national.slice(0, 3)}-${national.slice(3, 6)}-${national.slice(6)}`
+}
+
 function renderEmisor(issuer: ReturnType<typeof validateIssuer>, fechaEmision: string): string {
     const parts: string[] = []
     parts.push(`<RNCEmisor>${issuer.rnc}</RNCEmisor>`)
@@ -168,8 +180,9 @@ function renderEmisor(issuer: ReturnType<typeof validateIssuer>, fechaEmision: s
     if (issuer.province && /^\d{6}$/.test(issuer.province)) {
         parts.push(`<Provincia>${issuer.province}</Provincia>`)
     }
-    if (issuer.phone) {
-        parts.push(`<TablaTelefonoEmisor><TelefonoEmisor>${escapeXml(issuer.phone)}</TelefonoEmisor></TablaTelefonoEmisor>`)
+    const phone = formatDgiiPhone(issuer.phone)
+    if (phone) {
+        parts.push(`<TablaTelefonoEmisor><TelefonoEmisor>${phone}</TelefonoEmisor></TablaTelefonoEmisor>`)
     }
     if (issuer.email) {
         parts.push(`<CorreoEmisor>${escapeXml(issuer.email)}</CorreoEmisor>`)
