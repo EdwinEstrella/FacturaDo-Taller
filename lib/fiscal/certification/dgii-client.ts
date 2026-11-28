@@ -72,6 +72,8 @@ export class DgiiError extends Error {
     message: string,
     readonly status: number | null = null,
     readonly messages: DgiiMessage[] = [],
+    /** Low-level reason of a network failure (e.g. ECONNRESET, ENOTFOUND), for logs only. */
+    readonly detail: string | null = null,
   ) {
     super(message);
     this.name = "DgiiError";
@@ -193,6 +195,13 @@ async function readText(res: Response): Promise<string> {
   return new TextDecoder().decode(merged);
 }
 
+/** Node's fetch reports "fetch failed" and keeps the socket/DNS error in `cause`. */
+function networkCause(error: unknown): string | null {
+  const cause = (error as { cause?: { code?: unknown; message?: unknown } } | null)?.cause;
+  const value = cause?.code ?? cause?.message ?? (error instanceof Error ? error.message : null);
+  return typeof value === "string" ? value.slice(0, 200) : null;
+}
+
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
@@ -216,7 +225,7 @@ export function createDgiiClient(options: DgiiClientOptions): DgiiClient {
     } catch (error) {
       if (error instanceof DgiiError) throw error;
       if (controller.signal.aborted) throw new DgiiError("timeout", "DGII did not answer in time.");
-      throw new DgiiError("network", "DGII could not be reached.");
+      throw new DgiiError("network", "DGII could not be reached.", null, [], networkCause(error));
     } finally {
       clearTimeout(timer);
     }

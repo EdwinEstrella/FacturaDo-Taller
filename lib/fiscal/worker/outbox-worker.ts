@@ -270,13 +270,18 @@ async function submitJob(
         lastError: null,
     }, "submitted_to_dgii", { environment, fileName, signedXml })
 
-    await deps.db.from("FiscalOutbox").insert([{
+    // One poll per submission: a resubmitted document gets a new trackId and must be polled again.
+    const { error: pollError } = await deps.db.from("FiscalOutbox").insert([{
         ecfDocumentId: doc.id,
         operation: "poll_status",
         status: "queued",
-        idempotencyKey: `poll:${doc.id}`,
+        idempotencyKey: `poll:${doc.id}:${result.trackId}`,
         nextAttemptAt: new Date(deps.now().getTime() + POLL_DELAY_MS).toISOString(),
     }])
+    if (pollError) {
+        // The document is already submitted, so the submit job must not be retried; leave a trace instead.
+        deps.log("poll_enqueue_failed", { encf: doc.encf, message: pollError.message })
+    }
     await finishJob(deps, job, "done")
     deps.log("submitted", { encf: doc.encf, environment })
 }
@@ -331,7 +336,13 @@ async function failJob(deps: OutboxWorkerDeps, job: OutboxJob, err: unknown): Pr
     const message = err instanceof Error ? err.message.slice(0, 1000) : "Error desconocido"
     const isTerminal = err instanceof TerminalDocumentError || (err instanceof Error && err.name === "IssuanceError")
     const maxAttempts = job.operation === "poll_status" ? MAX_POLL_ATTEMPTS : MAX_SUBMIT_ATTEMPTS
-    deps.log("job_failed", { jobId: job.id, operation: job.operation, attempts: job.attempts, kind: err instanceof DgiiError ? err.kind : err instanceof Error ? err.name : "unknown" })
+    deps.log("job_failed", {
+        jobId: job.id,
+        operation: job.operation,
+        attempts: job.attempts,
+        kind: err instanceof DgiiError ? err.kind : err instanceof Error ? err.name : "unknown",
+        detail: err instanceof DgiiError ? err.detail : null,
+    })
 
     if (isTerminal || job.attempts >= maxAttempts) {
         await finishJob(deps, job, "terminal_error", message)
