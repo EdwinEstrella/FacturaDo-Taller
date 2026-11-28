@@ -28,10 +28,10 @@ Invoice #117 (E310000000002) was rejected (2020 TablaSubDescuento, fixed in 72dc
 OFF (source: project ODD electronic-invoicing doc). Runners: `npx tsx scripts/check-issuance-mapper.ts`, `npx tsx scripts/check-invoice-issuance.ts`.
 
 ## Tasks
-- [ ] T1 Issuer phone normalized in the mapper + checks. Route: inline.
-- [ ] T2 Worker poll key per trackId, checked insert, network cause logged. Route: inline.
-- [ ] T3 Migration `20261128000000_ecf-reissue.sql` applied to production. Route: inline.
-- [ ] T4 Reissue server action + preview UI + print stamp guard. Route: inline.
+- [x] T1 Issuer phone normalized in the mapper + checks. Route: inline. Commit 5495ccb.
+- [x] T2 Worker poll key per trackId, checked insert, network cause logged (`detail`). Route: inline. Commit 7bc9048.
+- [x] T3 Migration `20261128000000_ecf-reissue.sql` applied to production. Route: inline. Commit 6a53c59.
+- [x] T4 Reissue server action + preview UI + print stamp guard (invoice preview and POS). Route: inline. Commit 1f85811.
 - [ ] T5 Release 1.1.12 (desktop + receptor). Route: inline.
 
 ## Acceptance criteria
@@ -43,4 +43,8 @@ OFF (source: project ODD electronic-invoicing doc). Runners: `npx tsx scripts/ch
 `npx tsx scripts/check-issuance-mapper.ts`, `npx tsx scripts/check-invoice-issuance.ts`, `npx tsc --noEmit`, `npx eslint <changed files>`.
 
 ## Progress
-(updated per task)
+- Checks: `check-issuance-mapper` 13/0, `check-invoice-issuance` 27/0, `tsc --noEmit` clean, eslint clean on changed files.
+- Production: migration applied through the CLI entry script (Windows cmd line limit); `reissue_rejected_ecf_document` granted to `project_admin` only.
+  Guard check on accepted document c0f06ad7 (E310000000003): reissue -> `ECF_NOT_REJECTED`, reenqueue -> `ECF_NOT_ELIGIBLE`, E31 `nextNumber` unchanged (4).
+- Not covered by automated checks: the worker changes (no worker test harness) and the preview UI (not exercised in the running app).
+- Next: T5 release 1.1.12.
