@@ -262,7 +262,7 @@ runTest("computeNoReceiptTotals: ITBIS computed on discounted base with gross-sh
 
     // d) Parity: for case (a), no-receipt total equals computeEcfTotals for two taxable lines (131.61 x 600 and 1 x 95000) with discount 5279.88
     const ecfTotals = computeEcfTotals([
-        { name: "Item 1", quantity: 600, unitPrice: 131.61, taxable: true, isService: false },
+        { name: "Item 1", quantity: 131.61, unitPrice: 600, taxable: true, isService: false },
         { name: "Item 2", quantity: 1, unitPrice: 95000, taxable: true, isService: false },
     ], { discount: 5279.88 })
     assertEqual(resA.tax, ecfTotals.itbisAmount, "Parity: tax matches computeEcfTotals")

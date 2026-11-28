@@ -209,7 +209,6 @@ export function InvoiceForm({ initialProducts, initialClients, initialData, sour
     // Sync form state when initialData changes
     useEffect(() => {
         if (dataToUse) {
-            // eslint-disable-next-line react-hooks/set-state-in-effect -- sync form state on initialData change
             setItems(hydrateInitialItems(dataToUse.items, initialProducts))
             setSelectedClientId(dataToUse.clientId || "")
             setShippingCost(dataToUse.shippingCost || 0)
