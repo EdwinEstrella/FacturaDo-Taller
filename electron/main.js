@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { app, BrowserWindow, ipcMain, shell, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, nativeImage, dialog } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
@@ -42,6 +42,8 @@ function setStoreConfig(data) {
 }
 
 let mainWindow = null;
+let splashWindow = null;
+let startupStartedAt = 0;
 let nextServerProcess = null;
 let activeServerUrl = null;
 
@@ -189,6 +191,47 @@ function resolveIconPath() {
 }
 
 /**
+ * Destruye la ventana de splash si sigue viva
+ */
+function destroySplash() {
+  if (splashWindow && !splashWindow.isDestroyed()) {
+    splashWindow.destroy();
+  }
+  splashWindow = null;
+}
+
+/**
+ * Muestra una ventana de splash inmediata mientras arranca el servidor Next.js
+ */
+function createSplashWindow() {
+  destroySplash();
+  const iconPath = resolveIconPath();
+  splashWindow = new BrowserWindow({
+    width: 420,
+    height: 260,
+    frame: false,
+    resizable: false,
+    center: true,
+    show: true,
+    skipTaskbar: false,
+    title: 'FacturaDo',
+    backgroundColor: '#1f1f1f',
+    ...(iconPath ? { icon: iconPath } : {}),
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+
+  splashWindow.on('closed', () => {
+    splashWindow = null;
+  });
+
+  splashWindow.loadFile(path.join(__dirname, 'splash.html'));
+  return splashWindow;
+}
+
+/**
  * Termina limpiamente el proceso del servidor Next.js
  */
 function killServer() {
@@ -240,15 +283,29 @@ function createWindow(baseUrl) {
   });
 
   mainWindow.once('ready-to-show', () => {
-    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (!mainWindow || mainWindow.isDestroyed()) {
+      destroySplash();
+      return;
+    }
     // Show before maximizing: maximizing a hidden window on Windows can leave
     // the renderer viewport at the initial 850px height (blank strip below).
     mainWindow.show();
     mainWindow.maximize();
+    mainWindow.focus();
+    app.focus({ steal: true });
+    // Windows can deny foreground rights after an installer relaunch; toggling
+    // alwaysOnTop briefly forces the OS to raise the window, then restores it.
+    mainWindow.setAlwaysOnTop(true);
+    mainWindow.setAlwaysOnTop(false);
+    destroySplash();
+    if (startupStartedAt) {
+      console.log(`[Electron] Ventana principal mostrada (${Date.now() - startupStartedAt} ms desde ready)`);
+    }
   });
 
   mainWindow.on('closed', () => {
     mainWindow = null;
+    destroySplash();
     killServer();
     if (process.platform !== 'darwin') {
       app.quit();
@@ -265,6 +322,8 @@ app.on('second-instance', () => {
   if (mainWindow && !mainWindow.isDestroyed()) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
+  } else if (splashWindow && !splashWindow.isDestroyed()) {
+    splashWindow.focus();
   } else if (activeServerUrl) {
     createWindow(activeServerUrl);
   }
@@ -272,12 +331,20 @@ app.on('second-instance', () => {
 
 // Ciclo de vida de la aplicación
 app.on('ready', async () => {
+  startupStartedAt = Date.now();
   try {
+    createSplashWindow();
+    console.log('[Electron] Inicio del servidor solicitado');
+    const serverRequestedAt = Date.now();
     const url = await startNextServer();
+    console.log(`[Electron] Servidor listo (${Date.now() - serverRequestedAt} ms)`);
     createWindow(url);
     setupAutoUpdater(() => mainWindow);
   } catch (error) {
     console.error('[Electron] Error al inicializar el servidor:', error);
+    destroySplash();
+    const message = error instanceof Error ? error.message : String(error);
+    dialog.showErrorBox('FacturaDo', 'No se pudo iniciar la aplicación: ' + message);
     app.quit();
   }
 });
