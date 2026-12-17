@@ -393,6 +393,7 @@ export default function HistorialDesglosePage() {
                 breakdown={desgloseAVer}
                 open={mostrarVista}
                 onOpenChange={setMostrarVista}
+                onPrinted={() => void cargarDesgloses()}
             />
         </div>
     )

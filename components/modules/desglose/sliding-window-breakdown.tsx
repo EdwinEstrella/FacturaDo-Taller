@@ -1,8 +1,9 @@
 "use client"
 
-import { Suspense, useState, useEffect } from "react"
-import Image from "next/image"
+import { Suspense, useState, useEffect, useRef } from "react"
 import { useSearchParams } from "next/navigation"
+import { Printer } from "lucide-react"
+import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -19,6 +20,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { saveWindowBreakdown, getWindowBreakdowns, markAsPrinted, getPendingBreakdowns, deletePendingBreakdowns, createInitialBreakdown, updateBreakdownItems, deleteWindowBreakdown, markAsProduction, getWindowBreakdownById, type WindowBreakdownItem } from "@/actions/window-breakdown-actions"
 import { getCompanySettings, type CompanySettings } from "@/actions/settings-actions"
 import { useIsClient } from "@/hooks/use-is-client"
+import { useSilentPrint, type SilentPrintFormat } from "@/hooks/use-silent-print"
+import { BreakdownPrintSheet } from "@/components/modules/desglose/breakdown-print-sheet"
 import { decimalToFraction, parseFraction } from "@/lib/desglose/fraction"
 import { calculateSlidingWindow } from "@/lib/desglose/sliding-window-calc"
 import type { SlidingWindowConfig } from "@/lib/desglose/sliding-window-configs"
@@ -58,6 +61,13 @@ interface ImportedWindowBreakdownItem {
     resVAltura?: number
 }
 
+interface PrintRequest {
+    title: string
+    clientName: string
+    technicianName: string
+    items: CalculationResults[]
+}
+
 export function SlidingWindowBreakdown({ config }: { config: SlidingWindowConfig }) {
     return (
         <Suspense fallback={null}>
@@ -72,7 +82,13 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
     const [ancho, setAncho] = useState<string>("")
     const [resultados, setResultados] = useState<CalculationResults[]>([])
     const [contador, setContador] = useState<number>(0)
-    const [mostrarImpresion, setMostrarImpresion] = useState<boolean>(false)
+    const [printFormat, setPrintFormat] = useState<SilentPrintFormat>("ticket")
+    const [printRequest, setPrintRequest] = useState<PrintRequest | null>(null)
+    const printContentRef = useRef<HTMLDivElement>(null)
+    const afterPrintRef = useRef<(() => void) | null>(null)
+    const { print } = useSilentPrint({ contentRef: printContentRef, format: printFormat })
+    const printRef = useRef(print)
+    printRef.current = print
     const [filaEditando, setFilaEditando] = useState<number | null>(null)
     const [nombreCliente, setNombreCliente] = useState<string>("")
     const [nombreTecnico, setNombreTecnico] = useState<string>("")
@@ -98,6 +114,31 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
         }
         void loadSettings()
     }, [])
+
+    useEffect(() => {
+        if (!printRequest) return
+
+        let cancelled = false
+        const handle = requestAnimationFrame(async () => {
+            try {
+                await printRef.current()
+            } catch (error) {
+                console.error("Error al imprimir:", error)
+                toast.error("Error al imprimir")
+            } finally {
+                const afterPrint = afterPrintRef.current
+                afterPrintRef.current = null
+                if (!cancelled) {
+                    afterPrint?.()
+                }
+            }
+        })
+
+        return () => {
+            cancelled = true
+            cancelAnimationFrame(handle)
+        }
+    }, [printRequest])
 
 
     // Cargar desglose para editar si viene el parámetro edit
@@ -573,9 +614,9 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
         }
     }
 
-    const handleImprimir = async () => {
+    const handleImprimir = async (format: SilentPrintFormat) => {
         if (!currentBreakdownId) {
-            alert("Primero debes guardar el desglose antes de imprimir")
+            toast.error("Primero debes guardar el desglose antes de imprimir")
             return
         }
 
@@ -588,19 +629,19 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
             // Recargar historial y pendientes
             await cargarPendientes()
 
-            // Mostrar impresión
-            setMostrarImpresion(true)
-
-            // Abrir diálogo de impresión después de un pequeño delay
-            setTimeout(() => {
-                window.print()
-            }, 500)
-
             // Limpiar localStorage después de imprimir exitosamente
-            localStorage.removeItem(config.storageKey)
+            afterPrintRef.current = () => localStorage.removeItem(config.storageKey)
+
+            setPrintFormat(format)
+            setPrintRequest({
+                title: config.title,
+                clientName: nombreCliente,
+                technicianName: nombreTecnico,
+                items: resultados,
+            })
         } catch (error) {
             console.error("Error al imprimir:", error)
-            alert("Error al imprimir")
+            toast.error("Error al imprimir")
         } finally {
             setGuardando(false)
         }
@@ -643,10 +684,11 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
         }
     }
 
-    const handleModalImprimir = async () => {
+    const handleModalImprimir = async (format: SilentPrintFormat) => {
         if (!breakdownGuardado) return
 
         setGuardando(true)
+        afterPrintRef.current = null
 
         try {
             // Marcar como impreso
@@ -658,16 +700,26 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
             // Cerrar modal
             setMostrarModalGuardado(false)
 
-            // Mostrar impresión
-            setMostrarImpresion(true)
-
-            // Abrir diálogo de impresión después de un pequeño delay
-            setTimeout(() => {
-                window.print()
-            }, 500)
+            setPrintFormat(format)
+            setPrintRequest({
+                title: config.title,
+                clientName: breakdownGuardado.clientName || "",
+                technicianName: breakdownGuardado.technicianName || "",
+                items: breakdownGuardado.items.map((item) => ({
+                    id: item.id,
+                    ancho: item.ancho,
+                    alto: item.alto,
+                    resCabRiel: item.resCabRiel || 0,
+                    resLateral: item.resLateral || 0,
+                    resJambas: item.resJambas || 0,
+                    resCabAlfDiv: item.resCabAlfDiv || 0,
+                    resVAnchoDiv: item.resVAnchoDiv || 0,
+                    resVAltura: item.resVAltura || 0,
+                })),
+            })
         } catch (error) {
             console.error("Error al imprimir:", error)
-            alert("Error al imprimir")
+            toast.error("Error al imprimir")
         } finally {
             setGuardando(false)
         }
@@ -908,7 +960,7 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
                                     </TableBody>
                                 </Table>
                             </div>
-                            <div className="mt-4 flex gap-2">
+                            <div className="mt-4 flex flex-wrap gap-2">
                                 <Button
                                     onClick={handleGuardar}
                                     disabled={guardando || !nombreCliente}
@@ -917,12 +969,20 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
                                     {guardando ? "Guardando..." : "Guardar"}
                                 </Button>
                                 <Button
-                                    onClick={handleImprimir}
+                                    onClick={() => handleImprimir("a4")}
                                     disabled={guardando || !currentBreakdownId}
                                     variant="default"
-                                    className="flex-1"
                                 >
-                                    {guardando ? "Imprimiendo..." : "Imprimir"}
+                                    <Printer className="mr-2 h-4 w-4" />
+                                    {guardando ? "Imprimiendo..." : "Imprimir A4"}
+                                </Button>
+                                <Button
+                                    onClick={() => handleImprimir("ticket")}
+                                    disabled={guardando || !currentBreakdownId}
+                                    variant="outline"
+                                >
+                                    <Printer className="mr-2 h-4 w-4" />
+                                    {guardando ? "Imprimiendo..." : "Imprimir Térmica"}
                                 </Button>
                                 <Button variant="outline" onClick={limpiar}>
                                     Limpiar
@@ -1032,119 +1092,22 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
                 </div>
             )}
 
-            {/* Previsualización de impresión */}
-            {mostrarImpresion && resultados.length > 0 && (
-                <>
-                    <style jsx global>{`
-                        @media print {
-                            body * {
-                                visibility: hidden;
-                            }
-                            #printable-area, #printable-area * {
-                                visibility: visible;
-                            }
-                            #printable-area {
-                                position: absolute;
-                                left: 0;
-                                top: 0;
-                                width: 100%;
-                            }
-                            @page {
-                                margin: 0;
-                                size: 80mm auto;
-                            }
-                        }
-                    `}</style>
-
-                    {/* Contenido de impresión térmica */}
-                    <div id="printable-area" className="font-mono text-sm w-[80mm] p-2 bg-white text-black mx-auto">
-                        {/* Header */}
-                        <div className="text-center mb-3">
-                            <Image
-                                src={companySettings?.companyLogo && companySettings.companyLogo.length > 0 ? companySettings.companyLogo : "/logo.png"}
-                                alt="Logo"
-                                width={44}
-                                height={44}
-                                className="h-11 mx-auto mb-2"
-                                unoptimized
-                            />
-                            <h1 className="font-bold text-lg uppercase">{companySettings?.companyName || "FacturaDO"}</h1>
-                            {companySettings?.companyRnc && <p className="text-xs">RNC: {companySettings.companyRnc}</p>}
-                            {companySettings?.companyAddress && <p className="text-xs">{companySettings.companyAddress}</p>}
-                            {companySettings?.companyPhone && <p className="text-xs">Tel: {companySettings.companyPhone}</p>}
-                            <p className="text-xs font-bold">{config.title}</p>
-                            <p className="text-xs">Fecha: {isClient && new Date().toLocaleDateString('es-DO')}</p>
-                            <p className="text-xs">Hora: {isClient && new Date().toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' })}</p>
-                        </div>
-
-                        <div className="border-b border-dashed border-black mb-2"></div>
-
-                        {/* Información del pedido */}
-                        <div className="mb-2 text-xs">
-                            {currentBreakdownId && <p><strong>Desglose #:</strong> {currentBreakdownId.slice(0, 8)}</p>}
-                            {nombreCliente && (
-                                <p><strong>Cliente:</strong> {nombreCliente}</p>
-                            )}
-                            {nombreTecnico && (
-                                <p><strong>Técnico:</strong> {nombreTecnico}</p>
-                            )}
-                            <p><strong>Fecha:</strong> {new Date().toLocaleDateString('es-DO')}</p>
-                            <p><strong>Total Ventanas:</strong> {resultados.length}</p>
-                        </div>
-
-                        <div className="border-b border-dashed border-black mb-2"></div>
-
-                        <div className="border-b border-dashed border-black mb-2"></div>
-
-                        {/* Tabla de resultados */}
-                        <table className="w-full mb-2 text-xs">
-                            <thead>
-                                <tr className="border-b border-black">
-                                    <th className="text-left py-1 w-6">Fab</th>
-                                    <th className="text-center py-1 w-8">No</th>
-                                    <th className="text-center py-1 w-12 bg-blue-100">Ancho</th>
-                                    <th className="text-center py-1 w-12 bg-green-100">Alto</th>
-                                    <th className="text-center py-1">Cab/R</th>
-                                    <th className="text-center py-1">Lat</th>
-                                    <th className="text-center py-1">Jam</th>
-                                    <th className="text-center py-1">C/A</th>
-                                    <th className="text-center py-1">V.A</th>
-                                    <th className="text-center py-1">V.Al</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {resultados.map((resultado) => (
-                                    <tr key={resultado.id} className="border-b border-dashed border-gray-300">
-                                        <td className="py-1 text-center">
-                                            <input type="checkbox" className="w-3 h-3" />
-                                        </td>
-                                        <td className="py-1 text-center">{resultado.id}</td>
-                                        <td className="py-1 text-center bg-blue-50">{decimalToFraction(resultado.ancho)}</td>
-                                        <td className="py-1 text-center bg-green-50">{decimalToFraction(resultado.alto)}</td>
-                                        <td className="py-1 text-center">{decimalToFraction(resultado.resCabRiel)}</td>
-                                        <td className="py-1 text-center">{decimalToFraction(resultado.resLateral)}</td>
-                                        <td className="py-1 text-center">{decimalToFraction(resultado.resJambas)}</td>
-                                        <td className="py-1 text-center">{decimalToFraction(resultado.resCabAlfDiv)}</td>
-                                        <td className="py-1 text-center">{decimalToFraction(resultado.resVAnchoDiv)}</td>
-                                        <td className="py-1 text-center">{decimalToFraction(resultado.resVAltura)}</td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-
-                        <div className="border-b border-dashed border-black mb-2"></div>
-
-                        {/* Resumen */}
-                        <div className="text-xs">
-                            <p className="font-bold">Total Ventanas: {resultados.length}</p>
-                        </div>
-
-                        {/* Footer */}
-                        <div className="border-t border-dashed border-black mt-3 pt-2 text-center">
-                            <p className="text-[10px] italic">Generado por {companySettings?.companyName || "FacturaDO"} - {config.title}</p>
-                        </div>
-                    </div>
-                </>
+            {/* Desglose oculto para impresión silenciosa / diálogo de impresión */}
+            {printRequest && (
+                <div
+                    style={{ position: "absolute", left: "-9999px", top: "-9999px" }}
+                    aria-hidden="true"
+                >
+                    <BreakdownPrintSheet
+                        ref={printContentRef}
+                        format={printFormat}
+                        title={printRequest.title}
+                        clientName={printRequest.clientName}
+                        technicianName={printRequest.technicianName}
+                        items={printRequest.items}
+                        companySettings={companySettings}
+                    />
+                </div>
             )}
 
             {/* Dialogo de reinicio con ventanas pendientes */}
@@ -1207,95 +1170,18 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
                         <div className="space-y-4">
                             {/* Vista previa de impresión */}
                             <div className="border rounded-lg p-4 bg-gray-50">
-                                <div className="font-mono text-sm w-[80mm] p-2 bg-white text-black mx-auto">
-                                    {/* Header */}
-                                    <div className="text-center mb-3">
-                                        <Image
-                                            src={companySettings?.companyLogo && companySettings.companyLogo.length > 0 ? companySettings.companyLogo : "/logo.png"}
-                                            alt="Logo"
-                                            width={44}
-                                            height={44}
-                                            className="h-11 mx-auto mb-2"
-                                            unoptimized
-                                        />
-                                        <h1 className="font-bold text-lg uppercase">{companySettings?.companyName || "FacturaDO"}</h1>
-                                        {companySettings?.companyRnc && <p className="text-xs">RNC: {companySettings.companyRnc}</p>}
-                                        {companySettings?.companyAddress && <p className="text-xs">{companySettings.companyAddress}</p>}
-                                        {companySettings?.companyPhone && <p className="text-xs">Tel: {companySettings.companyPhone}</p>}
-                                        <p className="text-xs font-bold">{config.title}</p>
-                                        <p className="text-xs">Fecha: {new Date().toLocaleDateString('es-DO')}</p>
-                                        <p className="text-xs">Hora: {new Date().toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' })}</p>
-                                    </div>
-
-                                    <div className="border-b border-dashed border-black mb-2"></div>
-
-                                    {/* Información del pedido */}
-                                    <div className="mb-2 text-xs">
-                                        {breakdownGuardado.id && <p><strong>Desglose #:</strong> {breakdownGuardado.id.slice(0, 8)}</p>}
-                                        {breakdownGuardado.clientName && (
-                                            <p><strong>Cliente:</strong> {breakdownGuardado.clientName}</p>
-                                        )}
-                                        {breakdownGuardado.technicianName && (
-                                            <p><strong>Técnico:</strong> {breakdownGuardado.technicianName}</p>
-                                        )}
-                                        <p><strong>Fecha:</strong> {new Date().toLocaleDateString('es-DO')}</p>
-                                        <p><strong>Total Ventanas:</strong> {breakdownGuardado.totalWindows}</p>
-                                    </div>
-
-                                    <div className="border-b border-dashed border-black mb-2"></div>
-
-                                    {/* Tabla de resultados */}
-                                    <table className="w-full mb-2 text-xs">
-                                        <thead>
-                                            <tr className="border-b border-black">
-                                                <th className="text-left py-1 w-6">Fab</th>
-                                                <th className="text-center py-1 w-8">No</th>
-                                                <th className="text-center py-1 w-12 bg-blue-100">Ancho</th>
-                                                <th className="text-center py-1 w-12 bg-green-100">Alto</th>
-                                                <th className="text-center py-1">Cab/R</th>
-                                                <th className="text-center py-1">Lat</th>
-                                                <th className="text-center py-1">Jam</th>
-                                                <th className="text-center py-1">C/A</th>
-                                                <th className="text-center py-1">V.A</th>
-                                                <th className="text-center py-1">V.Al</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {breakdownGuardado.items.map((item) => (
-                                                <tr key={item.id} className="border-b border-dashed border-gray-300">
-                                                    <td className="py-1 text-center">
-                                                        <input type="checkbox" className="w-3 h-3" />
-                                                    </td>
-                                                    <td className="py-1 text-center">{item.id}</td>
-                                                    <td className="py-1 text-center bg-blue-50">{decimalToFraction(item.ancho)}</td>
-                                                    <td className="py-1 text-center bg-green-50">{decimalToFraction(item.alto)}</td>
-                                                    <td className="py-1 text-center">{decimalToFraction(item.resCabRiel || 0)}</td>
-                                                    <td className="py-1 text-center">{decimalToFraction(item.resLateral || 0)}</td>
-                                                    <td className="py-1 text-center">{decimalToFraction(item.resJambas || 0)}</td>
-                                                    <td className="py-1 text-center">{decimalToFraction(item.resCabAlfDiv || 0)}</td>
-                                                    <td className="py-1 text-center">{decimalToFraction(item.resVAnchoDiv || 0)}</td>
-                                                    <td className="py-1 text-center">{decimalToFraction(item.resVAltura || 0)}</td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-
-                                    <div className="border-b border-dashed border-black mb-2"></div>
-
-                                    {/* Resumen */}
-                                    <div className="text-xs">
-                                        <p className="font-bold">Total Ventanas: {breakdownGuardado.totalWindows}</p>
-                                    </div>
-
-                                    {/* Footer */}
-                                    <div className="border-t border-dashed border-black mt-3 pt-2 text-center">
-                                        <p className="text-[10px] italic">Generado por {companySettings?.companyName || "FacturaDO"} - {config.title}</p>
-                                    </div>
-                                </div>
+                                <BreakdownPrintSheet
+                                    format="ticket"
+                                    title={config.title}
+                                    clientName={breakdownGuardado.clientName || ""}
+                                    technicianName={breakdownGuardado.technicianName || ""}
+                                    items={breakdownGuardado.items}
+                                    companySettings={companySettings}
+                                />
                             </div>
 
                             {/* Botones de acción */}
-                            <DialogFooter className="flex gap-2">
+                            <DialogFooter className="flex gap-2 flex-wrap">
                                 <Button
                                     onClick={handleModalMandarProduccion}
                                     disabled={guardando}
@@ -1304,11 +1190,20 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
                                     {guardando ? "Enviando..." : "Mandar a Producción"}
                                 </Button>
                                 <Button
-                                    onClick={handleModalImprimir}
+                                    onClick={() => handleModalImprimir("a4")}
                                     disabled={guardando}
                                     variant="default"
                                 >
-                                    {guardando ? "Imprimiendo..." : "Imprimir"}
+                                    <Printer className="mr-2 h-4 w-4" />
+                                    {guardando ? "Imprimiendo..." : "Imprimir A4"}
+                                </Button>
+                                <Button
+                                    onClick={() => handleModalImprimir("ticket")}
+                                    disabled={guardando}
+                                    variant="outline"
+                                >
+                                    <Printer className="mr-2 h-4 w-4" />
+                                    {guardando ? "Imprimiendo..." : "Imprimir Térmica"}
                                 </Button>
                                 <Button
                                     onClick={handleModalCerrar}
