@@ -14,21 +14,21 @@ import {
     DialogHeader,
     DialogTitle,
 } from "@/components/ui/dialog"
-import { getWindowBreakdowns, deleteWindowBreakdown, markAsProduction } from "@/actions/window-breakdown-actions"
+import { getWindowBreakdowns, deleteWindowBreakdown } from "@/actions/window-breakdown-actions"
 import type { WindowType } from "@/actions/window-breakdown-actions"
 import { useRouter } from "next/navigation"
 import { useIsClient } from "@/hooks/use-is-client"
+import { Eye } from "lucide-react"
+import { BreakdownViewDialog } from "@/components/modules/desglose/breakdown-view-dialog"
+import {
+    WINDOW_TYPE_BADGES,
+    type WindowBreakdown,
+} from "@/components/modules/desglose/window-breakdown-meta"
 
 const WINDOW_TYPE_PATHS: Record<WindowType, string> = {
     P65: "/desglose/ventana-p65",
     P92: "/desglose/ventana-p92",
     TRADICIONAL: "/desglose/ventana-tradicional",
-}
-
-const WINDOW_TYPE_BADGES: Record<WindowType, { label: string; className: string }> = {
-    P65: { label: "P65", className: "bg-blue-100 text-blue-800" },
-    P92: { label: "P92", className: "bg-purple-100 text-purple-800" },
-    TRADICIONAL: { label: "Tradicional", className: "bg-green-100 text-green-800" },
 }
 
 interface FilterOptions {
@@ -40,32 +40,6 @@ interface FilterOptions {
     maxWindows: string
 }
 
-interface WindowBreakdown {
-    id: string
-    windowType: string
-    clientName: string | null
-    technicianName: string | null
-    createdByName: string | null
-    totalWindows: number
-    createdAt: string
-    printedAt: string | null
-    sentToProductionAt: string | null
-    items: WindowBreakdownItem[]
-}
-
-interface WindowBreakdownItem {
-    id: number
-    ancho: number
-    alto: number
-    resCabRiel?: number
-    resLateral?: number
-    resJambas?: number
-    resCabAlfDiv?: number
-    resVAnchoDiv?: number
-    resVAltura?: number
-    notas?: string
-}
-
 export default function HistorialDesglosePage() {
     const router = useRouter()
     const [desgloses, setDesgloses] = useState<WindowBreakdown[]>([])
@@ -74,8 +48,8 @@ export default function HistorialDesglosePage() {
     const isClient = useIsClient()
     const [mostrarConfirmarEliminar, setMostrarConfirmarEliminar] = useState<boolean>(false)
     const [desgloseAEliminar, setDesgloseAEliminar] = useState<WindowBreakdown | null>(null)
-    const [mostrarConfirmarProduccion, setMostrarConfirmarProduccion] = useState<boolean>(false)
-    const [desgloseAProduccion, setDesgloseAProduccion] = useState<WindowBreakdown | null>(null)
+    const [mostrarVista, setMostrarVista] = useState<boolean>(false)
+    const [desgloseAVer, setDesgloseAVer] = useState<WindowBreakdown | null>(null)
 
     const [filters, setFilters] = useState<FilterOptions>({
         dateFrom: "",
@@ -174,27 +148,9 @@ export default function HistorialDesglosePage() {
         router.push(`${path}?edit=${desglose.id}`)
     }
 
-    const handleMandarProduccion = (desglose: WindowBreakdown) => {
-        setDesgloseAProduccion(desglose)
-        setMostrarConfirmarProduccion(true)
-    }
-
-    const confirmarProduccion = async () => {
-        if (!desgloseAProduccion) return
-
-        try {
-            await markAsProduction(desgloseAProduccion.id)
-            await cargarDesgloses()
-            setMostrarConfirmarProduccion(false)
-            setDesgloseAProduccion(null)
-        } catch (error) {
-            console.error("Error al mandar a producción:", error)
-        }
-    }
-
-    const cancelarProduccion = () => {
-        setMostrarConfirmarProduccion(false)
-        setDesgloseAProduccion(null)
+    const handleVer = (desglose: WindowBreakdown) => {
+        setDesgloseAVer(desglose)
+        setMostrarVista(true)
     }
 
     const handleEliminar = (desglose: WindowBreakdown) => {
@@ -380,19 +336,18 @@ export default function HistorialDesglosePage() {
                                                 <div className="flex gap-1 flex-wrap">
                                                     <Button
                                                         size="sm"
+                                                        variant="outline"
+                                                        onClick={() => handleVer(desglose)}
+                                                    >
+                                                        <Eye className="h-4 w-4" />
+                                                        Ver
+                                                    </Button>
+                                                    <Button
+                                                        size="sm"
                                                         variant="default"
                                                         onClick={() => handleEditar(desglose)}
                                                     >
                                                         Editar
-                                                    </Button>
-                                                    <Button
-                                                        size="sm"
-                                                        variant="outline"
-                                                        className="border-green-600 text-green-600 hover:bg-green-50"
-                                                        disabled={desglose.sentToProductionAt !== null}
-                                                        onClick={() => handleMandarProduccion(desglose)}
-                                                    >
-                                                        {desglose.sentToProductionAt ? "En Producción" : "Producción"}
                                                     </Button>
                                                     <Button
                                                         size="sm"
@@ -433,25 +388,12 @@ export default function HistorialDesglosePage() {
                 </DialogContent>
             </Dialog>
 
-            {/* Modal de confirmación para mandar a producción */}
-            <Dialog open={mostrarConfirmarProduccion} onOpenChange={setMostrarConfirmarProduccion}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>¿Enviar a producción?</DialogTitle>
-                        <DialogDescription>
-                            ¿Estás seguro de mandar a producción el desglose de {desgloseAProduccion?.clientName || 'este cliente'}?
-                        </DialogDescription>
-                    </DialogHeader>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={cancelarProduccion}>
-                            Cancelar
-                        </Button>
-                        <Button className="bg-green-600 hover:bg-green-700" onClick={confirmarProduccion}>
-                            Enviar a Producción
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+            {/* Modal de vista de solo lectura */}
+            <BreakdownViewDialog
+                breakdown={desgloseAVer}
+                open={mostrarVista}
+                onOpenChange={setMostrarVista}
+            />
         </div>
     )
 }
