@@ -19,6 +19,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { saveWindowBreakdown, getWindowBreakdowns, markAsPrinted, getPendingBreakdowns, deletePendingBreakdowns, createInitialBreakdown, updateBreakdownItems, deleteWindowBreakdown, markAsProduction, getWindowBreakdownById, type WindowBreakdownItem } from "@/actions/window-breakdown-actions"
 import { getCompanySettings, type CompanySettings } from "@/actions/settings-actions"
 import { useIsClient } from "@/hooks/use-is-client"
+import { decimalToFraction, parseFraction } from "@/lib/desglose/fraction"
 
 interface CalculationResults {
     id: number
@@ -56,62 +57,6 @@ interface ImportedWindowBreakdownItem {
 }
 
 const LOCAL_STORAGE_KEY = "ventana-p65-data"
-
-function decimalToFraction(dec: number): string {
-    const whole = Math.floor(dec)
-    const fraction = dec - whole
-
-    // Si no hay parte fraccionaria, devolver solo el entero
-    if (fraction === 0) return `${whole}`
-
-    // Fracciones comunes en construcción
-    const fractions = [
-        { value: 0.03125, denom: 32, num: 1 },    // 1/32
-        { value: 0.0625, denom: 16, num: 1 },     // 1/16
-        { value: 0.09375, denom: 16, num: 1.5 },  // 3/32 (aprox)
-        { value: 0.125, denom: 8, num: 1 },       // 1/8
-        { value: 0.1875, denom: 8, num: 1.5 },    // 3/16 (aprox)
-        { value: 0.25, denom: 4, num: 1 },        // 1/4
-        { value: 0.3125, denom: 16, num: 5 },     // 5/16
-        { value: 0.375, denom: 8, num: 3 },       // 3/8
-        { value: 0.4375, denom: 16, num: 7 },     // 7/16
-        { value: 0.5, denom: 2, num: 1 },         // 1/2
-        { value: 0.5625, denom: 16, num: 9 },     // 9/16
-        { value: 0.625, denom: 8, num: 5 },       // 5/8
-        { value: 0.6875, denom: 16, num: 11 },    // 11/16
-        { value: 0.75, denom: 4, num: 3 },        // 3/4
-        { value: 0.8125, denom: 16, num: 13 },    // 13/16
-        { value: 0.875, denom: 8, num: 7 },       // 7/8
-        { value: 0.9375, denom: 16, num: 15 },    // 15/16
-    ]
-
-    // Buscar la coincidencia exacta más cercana
-    let bestMatch = fractions[0]
-    let minDiff = Math.abs(fraction - bestMatch.value)
-
-    for (const f of fractions) {
-        const diff = Math.abs(fraction - f.value)
-        if (diff < minDiff) {
-            minDiff = diff
-            bestMatch = f
-        }
-    }
-
-    const numerator = Math.round(bestMatch.num)
-    const denominator = bestMatch.denom
-
-    // Simplificar la fracción
-    const gcd = (a: number, b: number): number => {
-        return b === 0 ? a : gcd(b, a % b)
-    }
-
-    const divisor = gcd(numerator, denominator)
-    const simplifiedNum = numerator / divisor
-    const simplifiedDenom = denominator / divisor
-
-    if (whole === 0) return `${simplifiedNum}/${simplifiedDenom}`
-    return `${whole} ${simplifiedNum}/${simplifiedDenom}`
-}
 
 function VentanaP65PageContent() {
     const searchParams = useSearchParams()
@@ -298,38 +243,6 @@ function VentanaP65PageContent() {
         }
     }
 
-    const parseFraction = (value: string): number => {
-        if (!value.trim()) return 0
-
-        // Si es un número decimal directo
-        if (!value.includes('/') && !value.includes(' ')) {
-            const num = parseFloat(value)
-            return isNaN(num) ? 0 : num
-        }
-
-        // Formato: "14 1/4" o "7 5/8"
-        const parts = value.trim().split(' ')
-        let total = 0
-
-        for (const part of parts) {
-            if (part.includes('/')) {
-                // Es una fracción como "1/4"
-                const [numerator, denominator] = part.split('/').map(p => parseInt(p.trim()))
-                if (!isNaN(numerator) && !isNaN(denominator) && denominator !== 0) {
-                    total += numerator / denominator
-                }
-            } else {
-                // Es un número entero
-                const num = parseInt(part.trim())
-                if (!isNaN(num)) {
-                    total += num
-                }
-            }
-        }
-
-        return total
-    }
-
     const calcular = async () => {
         // Verificar que haya datos del cliente y técnico antes de agregar ventanas
         if (!nombreCliente) {
@@ -376,8 +289,8 @@ function VentanaP65PageContent() {
             const resVAncho = anchoValue - desVAncho
             const resVAnchoDiv = resVAncho / 2
 
-            // V. Altura: 4.75 (4 3/4) al alto
-            const desVAltura = 4.75
+            // V. Altura: 4 7/8 (4.875) al alto
+            const desVAltura = 4.875
             const resVAltura = altoValue - desVAltura
 
             if (filaEditando !== null) {
