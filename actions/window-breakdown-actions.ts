@@ -18,8 +18,10 @@ export interface WindowBreakdownItem {
     resVAltura?: number
 }
 
+export type WindowType = "P65" | "P92" | "TRADICIONAL"
+
 export interface WindowBreakdownData {
-    windowType: "P65" | "TRADICIONAL"
+    windowType: WindowType
     clientId?: string
     clientName?: string
     technicianName?: string
@@ -65,7 +67,7 @@ export async function saveWindowBreakdown(data: WindowBreakdownData) {
     }
 }
 
-export async function createInitialBreakdown(windowType: "P65" | "TRADICIONAL", clientName: string, technicianName: string) {
+export async function createInitialBreakdown(windowType: WindowType, clientName: string, technicianName: string) {
     await requireAuth();
 
     const user = await getCurrentUser()
@@ -130,7 +132,7 @@ export async function updateBreakdownItems(breakdownId: string, items: WindowBre
     }
 }
 
-export async function getWindowBreakdowns(windowType?: "P65" | "TRADICIONAL") {
+export async function getWindowBreakdowns(windowType?: WindowType) {
     await requireAuth();
 
     const insforge = createServerClient()
@@ -235,7 +237,7 @@ export async function deleteWindowBreakdown(breakdownId: string) {
     }
 }
 
-export async function getPendingBreakdowns(clientName: string, technicianName: string, windowType: "P65" | "TRADICIONAL") {
+export async function getPendingBreakdowns(clientName: string, technicianName: string, windowType: WindowType) {
     await requireAuth();
 
     const insforge = createServerClient()
@@ -262,7 +264,7 @@ export async function getPendingBreakdowns(clientName: string, technicianName: s
     }
 }
 
-export async function deletePendingBreakdowns(clientName: string, technicianName: string, windowType: "P65" | "TRADICIONAL") {
+export async function deletePendingBreakdowns(clientName: string, technicianName: string, windowType: WindowType) {
     await requireAuth();
 
     const user = await getCurrentUser()

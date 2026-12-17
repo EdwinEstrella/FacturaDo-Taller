@@ -53,6 +53,7 @@ export const NAV_SECTIONS: NavSection[] = [
         title: "Taller",
         items: [
             { label: "Desglose P65", href: "/desglose/ventana-p65", icon: Calculator },
+            { label: "Desglose P92", href: "/desglose/ventana-p92", icon: Calculator },
             { label: "Desglose Tradicional", href: "/desglose/ventana-tradicional", icon: Calculator },
             { label: "Historial de Desgloses", href: "/desglose/historial", icon: ScrollText },
             { label: "Despacho", href: "/dispatch", icon: Truck },

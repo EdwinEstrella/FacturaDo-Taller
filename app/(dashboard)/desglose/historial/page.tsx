@@ -15,8 +15,21 @@ import {
     DialogTitle,
 } from "@/components/ui/dialog"
 import { getWindowBreakdowns, deleteWindowBreakdown, markAsProduction } from "@/actions/window-breakdown-actions"
+import type { WindowType } from "@/actions/window-breakdown-actions"
 import { useRouter } from "next/navigation"
 import { useIsClient } from "@/hooks/use-is-client"
+
+const WINDOW_TYPE_PATHS: Record<WindowType, string> = {
+    P65: "/desglose/ventana-p65",
+    P92: "/desglose/ventana-p92",
+    TRADICIONAL: "/desglose/ventana-tradicional",
+}
+
+const WINDOW_TYPE_BADGES: Record<WindowType, { label: string; className: string }> = {
+    P65: { label: "P65", className: "bg-blue-100 text-blue-800" },
+    P92: { label: "P92", className: "bg-purple-100 text-purple-800" },
+    TRADICIONAL: { label: "Tradicional", className: "bg-green-100 text-green-800" },
+}
 
 interface FilterOptions {
     dateFrom: string
@@ -157,10 +170,8 @@ export default function HistorialDesglosePage() {
 
     const handleEditar = (desglose: WindowBreakdown) => {
         // Redirigir a la página correspondiente con el ID del desglose
-        const ruta = desglose.windowType === 'P65'
-            ? `/desglose/ventana-p65?edit=${desglose.id}`
-            : `/desglose/ventana-tradicional?edit=${desglose.id}`
-        router.push(ruta)
+        const path = WINDOW_TYPE_PATHS[desglose.windowType as WindowType] ?? WINDOW_TYPE_PATHS.TRADICIONAL
+        router.push(`${path}?edit=${desglose.id}`)
     }
 
     const handleMandarProduccion = (desglose: WindowBreakdown) => {
@@ -263,6 +274,7 @@ export default function HistorialDesglosePage() {
                             >
                                 <option value="">Todos los tipos</option>
                                 <option value="P65">Ventana P65</option>
+                                <option value="P92">Ventana P92</option>
                                 <option value="TRADICIONAL">Ventana Tradicional</option>
                             </select>
                         </div>
@@ -331,7 +343,9 @@ export default function HistorialDesglosePage() {
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {filteredDesgloses.map((desglose) => (
+                                    {filteredDesgloses.map((desglose) => {
+                                        const badge = WINDOW_TYPE_BADGES[desglose.windowType as WindowType] ?? WINDOW_TYPE_BADGES.TRADICIONAL
+                                        return (
                                         <TableRow key={desglose.id}>
                                             <TableCell>
                                                 {isClient && new Date(desglose.createdAt).toLocaleDateString('es-DO')}
@@ -340,12 +354,8 @@ export default function HistorialDesglosePage() {
                                                 {desglose.clientName || "Sin cliente"}
                                             </TableCell>
                                             <TableCell>
-                                                <span className={`px-2 py-1 rounded text-xs ${
-                                                    desglose.windowType === 'P65'
-                                                        ? 'bg-blue-100 text-blue-800'
-                                                        : 'bg-green-100 text-green-800'
-                                                }`}>
-                                                    {desglose.windowType === 'P65' ? 'P65' : 'Tradicional'}
+                                                <span className={`px-2 py-1 rounded text-xs ${badge.className}`}>
+                                                    {badge.label}
                                                 </span>
                                             </TableCell>
                                             <TableCell className="text-center font-semibold">
@@ -394,7 +404,8 @@ export default function HistorialDesglosePage() {
                                                 </div>
                                             </TableCell>
                                         </TableRow>
-                                    ))}
+                                        )
+                                    })}
                                 </TableBody>
                             </Table>
                         </div>

@@ -27,7 +27,7 @@ Fix the fractional measurement output on window breakdown cut sheets, align glas
 - [x] T1 Dev-only bypass of the license lock screen in `app/(dashboard)/layout.tsx` (`bypassLicenseLock` constant gated on `NODE_ENV === "development"`). Route: delegated (opencode writer, reviewed by Claude).
 - [x] T2 Shared decimal-to-fraction helpers in `lib/desglose/fraction.ts`, duplicated helpers removed from both breakdown pages, and `scripts/check-fraction.ts` self-check. Route: delegated (opencode writer, reviewed by Claude).
 - [x] T3 Glass height discounts match the shop table: P65 `desVAltura = 4.875`, traditional `desVAlto = 4`; no displayed labels found to update. Route: delegated (opencode writer, reviewed by Claude).
-- [ ] T4 Add P92 window breakdown (blocked on confirming glass height discount 6.325 from the table).
+- [x] T4 Add P92 window breakdown. 6.325 confirmed by the user as written in the shop table (2026-12-17). Route: delegated (opencode writer, reviewed by Claude).
 
 ## Acceptance criteria
 - `next dev` renders the dashboard even when `license.state === "LOCKED"`; production builds still show the lock screen.
@@ -42,4 +42,4 @@ Fix the fractional measurement output on window breakdown cut sheets, align glas
 
 ## Progress
 - 2026-12-17: T1-T3 implemented. Checks passed: `check-fraction` all assertions passed, `tsc --noEmit` clean, `eslint` clean on changed files.
-- Pending: T4 blocked on confirming glass height discount 6.325 from the table.
+- 2026-12-17: T4 implemented (P92 config, shared component, pure calculation, historial/navigation wiring, checks). Checks passed: `npx tsx scripts/check-fraction.ts` all assertions passed, `npx tsx scripts/check-sliding-window.ts` all assertions passed, `npx tsc --noEmit` clean, `npx eslint` on changed/created files 0 errors (pre-existing `react-hooks/exhaustive-deps` warning on the load effect remains).
