@@ -22,6 +22,7 @@ import { getCompanySettings, type CompanySettings } from "@/actions/settings-act
 import { useIsClient } from "@/hooks/use-is-client"
 import { useSilentPrint, type SilentPrintFormat } from "@/hooks/use-silent-print"
 import { BreakdownPrintSheet } from "@/components/modules/desglose/breakdown-print-sheet"
+import { MaterialSummary } from "@/components/modules/desglose/material-summary"
 import { decimalToFraction, parseFraction } from "@/lib/desglose/fraction"
 import { calculateSlidingWindow } from "@/lib/desglose/sliding-window-calc"
 import type { SlidingWindowConfig } from "@/lib/desglose/sliding-window-configs"
@@ -959,6 +960,9 @@ function SlidingWindowBreakdownContent({ config }: { config: SlidingWindowConfig
                                         ))}
                                     </TableBody>
                                 </Table>
+                            </div>
+                            <div className="mt-4">
+                                <MaterialSummary items={resultados} size="sm" />
                             </div>
                             <div className="mt-4 flex flex-wrap gap-2">
                                 <Button

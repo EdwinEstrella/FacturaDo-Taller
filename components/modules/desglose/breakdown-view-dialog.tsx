@@ -19,6 +19,7 @@ import { decimalToFraction } from "@/lib/desglose/fraction"
 import { getCompanySettings, type CompanySettings } from "@/actions/settings-actions"
 import { markAsPrinted } from "@/actions/window-breakdown-actions"
 import { BreakdownPrintSheet } from "@/components/modules/desglose/breakdown-print-sheet"
+import { MaterialSummary } from "@/components/modules/desglose/material-summary"
 import {
     WINDOW_TYPE_BADGES,
     parseBreakdownItems,
@@ -216,6 +217,8 @@ export function BreakdownViewDialog({ breakdown, open, onOpenChange, onPrinted }
                                     </TableBody>
                                 </Table>
                             </div>
+
+                            <MaterialSummary items={items} size="sm" />
 
                             <p className="text-sm font-semibold">Total de ventanas: {items.length}</p>
 

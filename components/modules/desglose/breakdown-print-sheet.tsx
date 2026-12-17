@@ -2,7 +2,13 @@
 
 import { forwardRef } from "react"
 import { decimalToFraction } from "@/lib/desglose/fraction"
+import {
+    calculateWindowMaterial,
+    formatGlassLine,
+    formatWindowMaterialLine,
+} from "@/lib/desglose/material-usage"
 import { normalizeStorageObjectUrl } from "@/lib/insforge/storage-url"
+import { MaterialSummary } from "@/components/modules/desglose/material-summary"
 import type { CompanySettings } from "@/actions/settings-actions"
 
 export type BreakdownPrintFormat = "ticket" | "a4"
@@ -157,11 +163,11 @@ export const BreakdownPrintSheet = forwardRef<HTMLDivElement, BreakdownPrintShee
         return (
             <div
                 ref={ref}
-                className="print-container-wrapper mx-auto w-full max-w-[210mm] bg-white p-[8mm] font-sans text-black"
+                className="print-container-wrapper mx-auto w-full max-w-[210mm] bg-white p-[12mm] font-sans text-[11pt] text-black"
             >
                 <style>{`
                     @media print {
-                        @page { margin: 8mm; size: A4 portrait; }
+                        @page { margin: 12mm; size: A4 portrait; }
                         html, body {
                             background: white !important;
                             -webkit-print-color-adjust: exact !important;
@@ -175,82 +181,143 @@ export const BreakdownPrintSheet = forwardRef<HTMLDivElement, BreakdownPrintShee
                             max-width: none !important;
                             min-height: auto !important;
                         }
+                        .material-window-block {
+                            break-inside: avoid;
+                            page-break-inside: avoid;
+                        }
                     }
                 `}</style>
 
-                <header className="mb-4 flex items-start justify-between gap-4 border-b-2 border-black pb-3">
-                    <div className="flex items-start gap-3">
+                <header className="mb-4 flex items-start justify-between gap-5 border-b-2 border-black pb-3">
+                    <div className="flex min-w-0 items-start gap-3">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={logoSrc} alt="Logo" className="h-16 w-16 shrink-0 object-contain" />
-                        <div>
-                            <h1 className="text-[18pt] font-bold uppercase leading-tight">{companyName}</h1>
-                            {companyRnc && <p className="text-[11pt] leading-snug">RNC: {companyRnc}</p>}
-                            {companyAddress && <p className="text-[11pt] leading-snug">{companyAddress}</p>}
-                            {companyPhone && <p className="text-[11pt] leading-snug">Tel: {companyPhone}</p>}
+                        <img
+                            src={logoSrc}
+                            alt="Logo"
+                            className="h-[18mm] w-[18mm] shrink-0 object-contain"
+                        />
+                        <div className="min-w-0">
+                            <h1 className="text-[20pt] font-bold uppercase leading-none tracking-tight">
+                                {companyName}
+                            </h1>
+                            <div className="mt-1.5 space-y-0.5 text-[8.5pt] leading-snug text-gray-600">
+                                {companyRnc && <p>RNC: {companyRnc}</p>}
+                                {companyAddress && <p>{companyAddress}</p>}
+                                {companyPhone && <p>Tel: {companyPhone}</p>}
+                            </div>
                         </div>
                     </div>
-                    <div className="text-right">
-                        <h2 className="text-[15pt] font-bold uppercase leading-tight">{title}</h2>
-                        <p className="text-[11pt]">Fecha: {dateLabel}</p>
-                        <p className="text-[11pt]">Hora: {timeLabel}</p>
+                    <div className="shrink-0 border border-black px-3 py-2 text-right">
+                        <h2 className="text-[16pt] font-bold uppercase leading-tight">{title}</h2>
+                        <p className="mt-1 text-[9pt] leading-snug text-gray-700">Fecha: {dateLabel}</p>
+                        <p className="text-[9pt] leading-snug text-gray-700">Hora: {timeLabel}</p>
                     </div>
                 </header>
 
-                <section className="mb-4 grid grid-cols-2 gap-4 text-[11pt]">
-                    <div>
-                        <p>
-                            <span className="font-bold">Cliente:</span> {clientName || "Sin cliente"}
-                        </p>
-                        <p>
-                            <span className="font-bold">Técnico:</span> {technicianName || "No especificado"}
-                        </p>
+                <section className="mb-4 border border-black">
+                    <div className="grid grid-cols-2">
+                        <div className="border-r border-black px-3 py-2">
+                            <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-gray-500">
+                                Cliente
+                            </p>
+                            <p className="text-[11pt] font-bold leading-snug">
+                                {clientName || "Sin cliente"}
+                            </p>
+                        </div>
+                        <div className="px-3 py-2">
+                            <p className="text-[7.5pt] font-semibold uppercase tracking-wider text-gray-500">
+                                Técnico
+                            </p>
+                            <p className="text-[11pt] font-bold leading-snug">
+                                {technicianName || "No especificado"}
+                            </p>
+                        </div>
                     </div>
-                    <div className="text-right">
-                        <p>
-                            <span className="font-bold">Fecha:</span> {dateLabel}
-                        </p>
-                        <p>
-                            <span className="font-bold">Total ventanas:</span> {items.length}
-                        </p>
+                    <div className="flex items-center justify-between border-t border-black px-3 py-1.5 text-[9pt]">
+                        <span className="font-semibold uppercase tracking-wider text-gray-500">
+                            Total de ventanas
+                        </span>
+                        <span className="text-[11pt] font-bold tabular-nums">{items.length}</span>
                     </div>
                 </section>
 
-                <table className="w-full border-collapse text-[11pt]">
+                <table className="w-full border-collapse text-[9.5pt] tabular-nums">
                     <thead>
-                        <tr>
-                            <th className="border border-black px-2 py-1.5 text-center w-[6%]">#</th>
-                            <th className="border border-black px-2 py-1.5 text-center">Ancho x Alto</th>
+                        <tr className="bg-gray-100">
+                            <th className="w-[5%] border border-black px-1.5 py-1.5 text-center font-bold">
+                                #
+                            </th>
+                            <th className="border border-black px-2 py-1.5 text-left font-bold">Medida</th>
                             {CUT_COLUMNS.map((column) => (
-                                <th key={column.key} className="border border-black px-2 py-1.5 text-center">
+                                <th
+                                    key={column.key}
+                                    className="border border-black px-2 py-1.5 text-right font-bold whitespace-nowrap"
+                                >
                                     {column.a4Label}
                                 </th>
                             ))}
                         </tr>
                     </thead>
-                    <tbody>
-                        {items.map((item) => (
-                            <tr key={item.id}>
-                                <td className="border border-black px-2 py-1.5 text-center">{item.id}</td>
-                                <td className="border border-black px-2 py-1.5 text-center whitespace-nowrap font-semibold">
-                                    {decimalToFraction(item.ancho)} x {decimalToFraction(item.alto)}
+                    {items.length === 0 ? (
+                        <tbody>
+                            <tr>
+                                <td
+                                    colSpan={2 + CUT_COLUMNS.length}
+                                    className="border border-black px-2 py-3 text-center text-gray-500"
+                                >
+                                    Sin ventanas registradas
                                 </td>
-                                {CUT_COLUMNS.map((column) => (
-                                    <td
-                                        key={column.key}
-                                        className="border border-black px-2 py-1.5 text-center whitespace-nowrap"
-                                    >
-                                        {decimalToFraction(item[column.key] ?? 0)}
-                                    </td>
-                                ))}
                             </tr>
-                        ))}
-                    </tbody>
+                        </tbody>
+                    ) : (
+                        items.map((item, index) => {
+                            const windowMaterial = calculateWindowMaterial(item)
+                            const stripeClass = index % 2 === 1 ? "bg-gray-50" : "bg-white"
+                            return (
+                                <tbody
+                                    key={item.id}
+                                    className="material-window-block"
+                                    style={{ breakInside: "avoid", pageBreakInside: "avoid" }}
+                                >
+                                    <tr className={stripeClass}>
+                                        <td className="w-[5%] border-x border-t border-black px-1.5 py-1.5 text-center">
+                                            {item.id}
+                                        </td>
+                                        <td className="border-x border-t border-black px-2 py-1.5 font-bold whitespace-nowrap">
+                                            {decimalToFraction(item.ancho)} x{" "}
+                                            {decimalToFraction(item.alto)}
+                                        </td>
+                                        {CUT_COLUMNS.map((column) => (
+                                            <td
+                                                key={column.key}
+                                                className="border-x border-t border-black px-2 py-1.5 text-right whitespace-nowrap"
+                                            >
+                                                {decimalToFraction(item[column.key] ?? 0)}
+                                            </td>
+                                        ))}
+                                    </tr>
+                                    <tr className={stripeClass}>
+                                        <td
+                                            colSpan={2 + CUT_COLUMNS.length}
+                                            className="border-x border-b border-black px-2 pb-1.5 pt-0.5 text-[8pt] leading-snug text-gray-600"
+                                        >
+                                            <p>{formatWindowMaterialLine(windowMaterial)}</p>
+                                            <p>{formatGlassLine(windowMaterial.glass)}</p>
+                                        </td>
+                                    </tr>
+                                </tbody>
+                            )
+                        })
+                    )}
                 </table>
 
-                <p className="mt-3 text-[12pt] font-bold">Total de ventanas: {items.length}</p>
+                <MaterialSummary items={items} variant="print" className="mt-5" />
 
-                <footer className="mt-8 border-t-2 border-black pt-2 text-center text-[10pt] italic">
-                    Generado por {companyName} - {title}
+                <footer className="mt-6 flex items-end justify-between gap-6 border-t border-black pt-2 text-[8.5pt] text-gray-600">
+                    <p className="italic">
+                        Generado por {companyName} - {title}
+                    </p>
+                    <p className="shrink-0 text-right">Recibido por: ________</p>
                 </footer>
             </div>
         )
