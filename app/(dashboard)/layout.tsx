@@ -15,7 +15,10 @@ export default async function DashboardLayout({
         getLicenseStatus(),
     ])
 
-    if (license.state === "LOCKED") {
+    // Dev-only bypass so the lock screen does not block local development.
+    const bypassLicenseLock = process.env.NODE_ENV === "development"
+
+    if (license.state === "LOCKED" && !bypassLicenseLock) {
         return <LicenseLockScreen amount={license.amount} />
     }
 
